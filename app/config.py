@@ -38,7 +38,7 @@ class Settings(BaseSettings):
     chroma_path: str = "data/chroma"
     policy_dir: str = "data/policies"
     retrieval_top_k: int = 4
-    retrieval_min_score: float = 0.55
+    retrieval_min_score: float = 0.65
 
     checkpoint_db: str = "data/checkpoints.sqlite"
     history_window: int = 6
