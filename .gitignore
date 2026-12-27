@@ -11,7 +11,7 @@ __pycache__/
 *.bin
 models/
 data/chroma/
-data/*.sqlite
+data/*.sqlite*
 data/*.db
 pgdata/
 postgres_data/
