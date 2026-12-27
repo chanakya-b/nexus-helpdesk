@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import os
 import uuid
 
@@ -77,11 +78,16 @@ def handle_audio(data: bytes, name: str):
 
 mic = st.audio_input("Ask by voice") if hasattr(st, "audio_input") else None
 up = st.file_uploader("...or upload an audio file", type=["wav", "mp3", "m4a", "ogg", "flac"])
-if mic is not None and chat["audio_seen"] != id(mic) and mic.size > 0:
-    chat["audio_seen"] = id(mic)
-    with st.spinner("Listening and thinking..."):
-        handle_audio(mic.getvalue(), "mic.wav")
-    st.rerun()
+if mic is not None and mic.size > 0:
+    # Streamlit creates a NEW UploadedFile object on every rerun, so id(mic) is not stable and caused an endless
+    # record -> answer -> rerun loop. Identify a recording by its content digest instead.
+    mic_bytes = mic.getvalue()
+    digest = hashlib.sha256(mic_bytes).hexdigest()
+    if chat["audio_seen"] != digest:
+        chat["audio_seen"] = digest
+        with st.spinner("Listening and thinking..."):
+            handle_audio(mic_bytes, "mic.wav")
+        st.rerun()
 if up is not None and st.button("Send audio file"):
     with st.spinner("Transcribing and thinking..."):
         handle_audio(up.getvalue(), up.name)
