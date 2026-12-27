@@ -1,0 +1,64 @@
+# UNTESTED: Docker was not available where this project was built. Ollama is expected on the HOST
+# (so the model is not duplicated): `ollama serve` + `ollama pull <OLLAMA_MODEL>` before `docker compose up`.
+# Usage: cp .env.example .env  (fill the passwords/key), then: docker compose up --build
+x-app: &app
+  build:
+    context: .
+    args:
+      WITH_VOICE: ${WITH_VOICE:-0}
+  env_file: .env
+  environment: &appenv
+    POSTGRES_HOST: postgres
+    POSTGRES_ADMIN_USER: postgres
+    OLLAMA_BASE_URL: http://host.docker.internal:11434
+    MCP_HOST: 0.0.0.0
+    MCP_SERVER_URL: http://mcp:8765/mcp
+    BACKEND_URL: http://backend:8000
+    CHROMA_PATH: /data/chroma
+    CHECKPOINT_DB: /data/checkpoints.sqlite
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  volumes:
+    - nexus_data:/data
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-nexus}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?set POSTGRES_ADMIN_PASSWORD in .env}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 20
+
+  init:        # one-shot: schema + roles + seed, then policy ingestion
+    <<: *app
+    command: sh -c "python scripts/initialize_database.py && python scripts/ingest_documents.py"
+    depends_on:
+      postgres: {condition: service_healthy}
+    restart: "no"
+
+  mcp:
+    <<: *app
+    command: python scripts/run_mcp_server.py
+    depends_on:
+      init: {condition: service_completed_successfully}
+
+  backend:
+    <<: *app
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+    ports: ["8000:8000"]
+    depends_on: [mcp]
+
+  ui:
+    <<: *app
+    command: streamlit run frontend/streamlit_app.py --server.port 8501 --server.address 0.0.0.0 --server.headless true
+    ports: ["8501:8501"]
+    depends_on: [backend]
+
+volumes:
+  pg_data:
+  nexus_data:

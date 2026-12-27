@@ -32,7 +32,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-voice = ["faster-whisper", "kokoro", "soundfile"]
+voice = ["faster-whisper==1.2.1", "kokoro==0.9.4", "soundfile==0.14.0", "av>=14,<17"]
 dev = ["pytest==9.2.0"]
 
 [tool.setuptools.packages.find]

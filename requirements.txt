@@ -21,3 +21,5 @@ httpx==0.29.0
 python-dotenv==1.2.5
 python-multipart==0.0.37
 requests==2.34.2
+spacy==3.8.21
+# PII detection model (installed separately): python -m spacy download en_core_web_sm  (==3.8.0)

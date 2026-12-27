@@ -1,0 +1,6 @@
+.venv
+.env
+data/chroma
+tmp_audio
+__pycache__
+.git
