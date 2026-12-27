@@ -4,7 +4,7 @@ ARG WITH_VOICE=0
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg espeak-ng libpq5 && rm -rf /var/lib/apt/lists/*
 WORKDIR /srv/nexus
 COPY requirements.txt pyproject.toml ./
-RUN pip install --no-cache-dir -r requirements.txt && python -m spacy download en_core_web_sm
+RUN pip install --no-cache-dir --retries 10 --default-timeout 60 -r requirements.txt && python -m spacy download en_core_web_sm
 COPY app ./app
 COPY scripts ./scripts
 COPY frontend ./frontend
