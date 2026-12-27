@@ -6,7 +6,8 @@ import json
 import re
 
 from app.agent import llm
-from app.agent.prompts import DISAMBIGUATE_PROMPT, NO_INFO_MESSAGE, SYSTEM_PROMPT
+from app.agent.prompts import (DISAMBIGUATE_PROMPT, NO_INFO_MESSAGE, RETRY_MIN_SCORE, RETRY_SYSTEM_PROMPT,
+                               SYSTEM_PROMPT)
 from app.agent.routing import plan_tool_calls
 from app.config import get_settings
 from app.guardrails.input_security import check_input
@@ -174,6 +175,15 @@ def generate_response(state: dict) -> dict:
         return {"answer": str(e), "citations": []}
     refused_info = re.search(r"NO_ANSWER|(does not|doesn't|do not|don't|not) (contain|include|provide|mention|cover|specify)|"
                              r"not (available|specified|mentioned|provided)|no (relevant )?information|insufficient", answer, re.I)
+    if refused_info and chunks and max(c["score"] for c in chunks) >= RETRY_MIN_SCORE:
+        # The small model sometimes answers NO_ANSWER to negative rules ("does not carry forward") even though
+        # retrieval is highly confident. Retry once with a prompt that allows "no/not" answers.
+        try:
+            retry = llm.chat([{"role": "system", "content": RETRY_SYSTEM_PROMPT}, {"role": "user", "content": user}])
+        except llm.LLMUnavailable as e:
+            return {"answer": str(e), "citations": []}
+        if not re.search(r"NO_ANSWER|insufficient|not contain", retry, re.I):
+            answer, refused_info = retry, None
     if refused_info and not data:
         return {"answer": NO_INFO_MESSAGE, "citations": []}
     if intent == "mixed" and data and not _numbers_consistent(answer, results, state["question"]):

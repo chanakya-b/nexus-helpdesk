@@ -32,7 +32,7 @@ def check_ollama() -> tuple[bool, str]:
     return False, setup_message(want, s.ollama_base_url, f"The model '{want}' is not installed.")
 
 
-def chat(messages: list[dict], temperature: float = 0.1, max_tokens: int = 400) -> str:
+def chat(messages: list[dict], temperature: float = 0.0, max_tokens: int = 400) -> str:
     s = get_settings()
     body = {"model": s.ollama_model, "messages": messages, "stream": False, "think": False,
             "options": {"temperature": temperature, "num_predict": max_tokens, "num_ctx": 4096}}

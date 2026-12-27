@@ -8,11 +8,11 @@ from typing import Callable, Protocol
 
 INTENTS = ("hr_policy", "it_policy", "employee_data", "mixed", "create_ticket", "out_of_scope", "malicious")
 
-_HR = r"leave|vacation|holiday|sick|attendance|working hours|work hours|shift|work from home|wfh|hybrid|remote work|carry[- ]?forward|carry over|people operations|manager|hr\b|absen|late\b|lateness|check[- ]?in|check[- ]?out|time off|days off|parental|bereavement|salary|stock|payroll|bonus|benefits|parking|\bpark\b|car park"
-_IT = r"password|passphrase|vpn|laptop|device|mfa|2fa|multi[- ]?factor|phishing|malware|virus|security|hardware|asset|network|wi-?fi|software|account|login|log in|it service desk|incident|stolen|lost|broken|repair|monitor|phone|email|remote access|data loss|confidential|reset"
+_HR = r"\b(?:leave|vacation|holiday|sick|attendance|working hours|work hours|shift|work from home|wfh|hybrid|remote work|carry[- ]?forward|carry over|people operations|manager|hr\b|absen|late\b|lateness|check[- ]?in|check[- ]?out|time off|days off|parental|bereavement|salary|stock|payroll|bonus|benefits|parking|park\b|car park|work(?:ing)? from home|work(?:ing)? remotely|remote)"
+_IT = r"\b(?:password|passphrase|vpn|laptop|device|mfa|2fa|multi[- ]?factor|phishing|malware|virus|security|hardware|asset|network|wi-?fi|software|account|login|log in|it service desk|incident|stolen|lost|broken|repair|monitor|phone|email|remote access|data loss|confidential|reset|outage|service desk|helpdesk|urgent incident|vpn|ticket)"
 _DATA_CUES = (r"\b[eE]\d{3,6}\b|\bleft\b|\bremaining\b|\bbalance\b|\bassigned\b|\bin repair\b|repair status|"
               r"\bmy (annual |sick )?(attendance|laptop|devices?|assets?|equipment|profile|details|department|designation|record|status)\b|"
-              r"\b(do|does|did|have|has) (i|he|she) (have|take|taken|use|used)\b|\b(was|am|have been|were) i (late|absent|present|remote)\b|"
+              r"\bhow many [\w ]{0,30}\b(do|does) (i|he|she) have\b(?! to)|\bhave (i|he|she) (taken|used)\b|\b(did|do|does) (i|he|she) (take|use)\b|\b(was|am|have been|were) i (late|absent|present|remote)\b|"
               r"\bwho am i\b|\babout (me|my profile)\b|\bmy (late|absent) days\b")
 _INCIDENT = r"stolen|lost|broken|crash|won't|wont|not working|cracked|damaged|phishing|malware|compromised|hacked"
 _STATE_OK = r"assigned|in repair|repair status|balance|left|remaining|attendance"
@@ -63,7 +63,12 @@ class KeywordClassifier:
 
 
 def ticket_category(question: str) -> str:
-    q = question.lower()
+    """Explicit 'HR'/'IT' wins; otherwise count domain keywords, ignoring generic ticket words."""
+    q = re.sub(r"\b(ticket|request|case|outage|urgent|system|issue|problem)\b", " ", question.lower())
+    if re.search(r"\bhr\b", q) and not re.search(r"\bit\b", q):
+        return "HR"
+    if re.search(r"\bit\b", q) and not re.search(r"\bhr\b", q):
+        return "IT"
     it, hr = len(re.findall(_IT, q)), len(re.findall(_HR, q))
     return "HR" if hr > it else "IT"
 

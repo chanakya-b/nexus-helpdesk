@@ -129,3 +129,13 @@ def test_spoken_injection_is_blocked_like_text(mcp_server, monkeypatch):
     monkeypatch.setattr(main, "synthesize", lambda text: b"wav")
     r = TestClient(main.app).post("/voice", data={"employee_id": "E102"}, files={"audio": ("a.wav", b"x" * 2000)}).json()
     assert "can't help" in r["answer"] and r["tools_used"] == []
+
+
+def test_voice_endpoint_handles_employee_data_question(mcp_server, ollama_ready, monkeypatch):
+    """Regression: /voice is async but the agent uses asyncio.run() for MCP calls (must run in a worker thread)."""
+    from fastapi.testclient import TestClient
+    from app import main
+    monkeypatch.setattr(main, "transcribe", lambda data, suffix=".wav": "How many leave days do I have left?")
+    monkeypatch.setattr(main, "synthesize", lambda text: b"wav")
+    r = TestClient(main.app).post("/voice", data={"employee_id": "E102"}, files={"audio": ("a.wav", b"x" * 2000)}).json()
+    assert "11.5" in r["answer"] and r["tools_used"] == ["get_leave_balance"] and "internal_error" not in r["flags"]

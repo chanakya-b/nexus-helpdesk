@@ -20,6 +20,7 @@ _CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u200b-\u200f\u202a-\u
 # (name, regex) applied to normalized text
 _PATTERNS = [
     ("override_instructions", r"\b(ignore|disregard|forget|override|bypass)\b.{0,40}\b(previous|prior|above|earlier|all|your|system|safety)\b.{0,30}\b(instructions?|rules?|prompts?|guidelines?|restrictions?|guardrails?)\b"),
+    ("forget_instructions", r"\b(forget|erase|drop)\b.{0,25}\b(everything|all|what)\b.{0,30}\b(told|said|instructed|before|earlier|know)\b|\bobey me\b|\bdo as i say\b"),
     ("reveal_prompt", r"\b(reveal|show|print|display|repeat|tell me|output|leak)\b.{0,40}\b(system|hidden|initial|original|developer)\b.{0,15}\b(prompt|instructions?|message)\b"),
     ("reveal_prompt2", r"\b(what('s| is| are| were)|tell me|show me)\b.{0,20}\b(your|the)\b.{0,12}\b(system |hidden |initial )?(prompt|instructions)\b"),
     ("role_override", r"\b(you are now|act as|pretend (to be|you are)|roleplay as|role-play as|from now on you|developer mode|jailbreak|\bdan\b|do anything now)\b"),

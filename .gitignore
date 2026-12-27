@@ -22,3 +22,6 @@ tmp_audio/
 *.log
 logs/
 .DS_Store
+
+# local-only demo script
+DEMO_SCRIPT.md

@@ -6,8 +6,11 @@ import logging
 import uuid
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.agent.graph import ask
 from app.agent.llm import check_ollama
@@ -17,6 +20,12 @@ from app.voice.text_to_speech import synthesize
 
 log = logging.getLogger("nexus.api")
 app = FastAPI(title="Nexus HR/IT Helpdesk", version="0.1.0")
+
+
+@app.exception_handler(SQLAlchemyError)
+async def _db_unavailable(request, exc):
+    log.error("database error: %s", type(exc).__name__)
+    return JSONResponse(status_code=503, content={"detail": "The employee database is temporarily unavailable. Please try again shortly."})
 
 
 class ChatIn(BaseModel):
@@ -76,7 +85,7 @@ async def voice(employee_id: str = Form(...), session_id: str = Form(default="")
     data = await audio.read()
     suffix = "." + (audio.filename or "a.wav").rsplit(".", 1)[-1][:5]
     try:
-        transcript = transcribe(data, suffix)
+        transcript = await run_in_threadpool(transcribe, data, suffix)
     except VoiceUnavailable as e:
         return {"session_id": session_id, "transcript": "", "answer": str(e), "citations": [], "audio_b64": None,
                 "flags": ["voice_error"]}
@@ -84,10 +93,11 @@ async def voice(employee_id: str = Form(...), session_id: str = Form(default="")
         msg = "I didn't catch anything. Please try again and speak clearly."
         return {"session_id": session_id, "transcript": "", "answer": msg, "citations": [], "audio_b64": None,
                 "flags": ["empty_audio"]}
-    res = _run(employee_id, session_id, transcript)
+    # The agent uses asyncio.run() for MCP calls, so it must run in a worker thread, not on the event loop.
+    res = await run_in_threadpool(_run, employee_id, session_id, transcript)
     audio_b64 = None
     try:
-        wav = synthesize(res["answer"])          # TTS receives only the final, redacted text
+        wav = await run_in_threadpool(synthesize, res["answer"])   # TTS receives only the final, redacted text
         audio_b64 = base64.b64encode(wav).decode() if wav else None
     except VoiceUnavailable as e:
         res["flags"] = res.get("flags", []) + ["tts_error"]
