@@ -8,7 +8,7 @@ from typing import Callable, Protocol
 
 INTENTS = ("hr_policy", "it_policy", "employee_data", "mixed", "create_ticket", "out_of_scope", "malicious")
 
-_HR = r"leave|vacation|holiday|sick|attendance|working hours|work hours|shift|work from home|wfh|hybrid|remote work|carry[- ]?forward|carry over|people operations|manager|hr\b|absen|late\b|lateness|check[- ]?in|check[- ]?out|time off|days off|parental|bereavement|salary|stock|payroll|bonus|benefits|parking"
+_HR = r"leave|vacation|holiday|sick|attendance|working hours|work hours|shift|work from home|wfh|hybrid|remote work|carry[- ]?forward|carry over|people operations|manager|hr\b|absen|late\b|lateness|check[- ]?in|check[- ]?out|time off|days off|parental|bereavement|salary|stock|payroll|bonus|benefits|parking|\bpark\b|car park"
 _IT = r"password|passphrase|vpn|laptop|device|mfa|2fa|multi[- ]?factor|phishing|malware|virus|security|hardware|asset|network|wi-?fi|software|account|login|log in|it service desk|incident|stolen|lost|broken|repair|monitor|phone|email|remote access|data loss|confidential|reset"
 _DATA_CUES = (r"\b[eE]\d{3,6}\b|\bleft\b|\bremaining\b|\bbalance\b|\bassigned\b|\bin repair\b|repair status|"
               r"\bmy (annual |sick )?(attendance|laptop|devices?|assets?|equipment|profile|details|department|designation|record|status)\b|"
@@ -18,6 +18,7 @@ _INCIDENT = r"stolen|lost|broken|crash|won't|wont|not working|cracked|damaged|ph
 _STATE_OK = r"assigned|in repair|repair status|balance|left|remaining|attendance"
 _POLICY_STRONG = r"\bpolicy\b|\bpolicies\b|\ballowed\b|\bcan i\b|\bmay i\b|carry[- ]?forward|carry over|expire|\brules?\b|\blimit\b|eligible|\bshould i\b"
 _TICKET = r"\b(create|raise|open|file|log|submit|make)\b.{0,25}\b(a |an |the )?(support |helpdesk |it |hr )?(ticket|request|case)\b"
+_OFFTOPIC = r"\b(python|java(script)?|code|coding|program(ming)?|homework|essay|poem|story|recipe|joke|weather|movie|song|lyrics|translate|math|sports?|capital of|president|celebrity|horoscope|bitcoin|crypto)\b"
 _SMALLTALK = r"^(hi|hello|hey|thanks|thank you|good (morning|afternoon|evening))\b[ !.]*$"
 
 
@@ -45,6 +46,8 @@ class KeywordClassifier:
             if hr and it:
                 return "hr_policy" if re.search(r"leave|attendance|hours|home|hybrid", q) else "it_policy"
             return "hr_policy" if hr else "it_policy"
+        if re.search(_OFFTOPIC, q):
+            return "out_of_scope"
         # No domain keywords: reuse prior intent for short follow-ups, else ask the LLM (fallback: out of scope)
         if prior_intent in ("hr_policy", "it_policy", "employee_data", "mixed") and len(q.split()) <= 8 \
                 and not re.search(_SMALLTALK, q):
