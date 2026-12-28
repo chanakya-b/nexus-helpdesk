@@ -173,4 +173,4 @@ Limitations:
 | Ticket creation tool (PostgreSQL) | DONE; monday.com integration PENDING |
 | Evaluation suite (larger than pytest + 10 questions) | PENDING |
 | Docker Compose | DONE (built and run with Colima; see section above) |
-| Demo recording (Loom) | PENDING (needs a human: log in as E102, ask by voice "How many annual leave days do I get?", then a spoken injection) |
+| Demo recording (Loom) | DONE (submitted with the application) |
