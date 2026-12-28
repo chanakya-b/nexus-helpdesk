@@ -47,6 +47,17 @@ def chat(messages: list[dict], temperature: float = 0.0, max_tokens: int = 400) 
             raise LLMUnavailable(setup_message(s.ollama_model, s.ollama_base_url,
                                                f"The model '{s.ollama_model}' is not installed."))
         r.raise_for_status()
+    except httpx.HTTPStatusError as e:
+        detail = ""
+        try:
+            detail = e.response.json().get("error", "")[:160]
+        except Exception:  # noqa: BLE001
+            pass
+        raise LLMUnavailable("The language model could not generate a reply (Ollama returned an error"
+                             + (f": {detail}" if detail else "") + "). This is usually low memory: close other "
+                             "apps or choose a smaller OLLAMA_MODEL, then try again.") from e
+    except httpx.TimeoutException as e:
+        raise LLMUnavailable("The language model took too long to reply. Please try again.") from e
     except httpx.HTTPError as e:
         raise LLMUnavailable(setup_message(s.ollama_model, s.ollama_base_url, "Ollama is not reachable.")) from e
     return strip_think(r.json()["message"]["content"])

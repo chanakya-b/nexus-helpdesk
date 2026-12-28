@@ -1,4 +1,4 @@
-# UNTESTED end to end: a Colima build attempt was interrupted before it finished. Ollama is expected on the HOST
+# Verified with Colima (Docker 29, Compose v5): all 5 services start and answer through the containers. Ollama is expected on the HOST
 # (so the model is not duplicated): `ollama serve` + `ollama pull <OLLAMA_MODEL>` before `docker compose up`.
 # Usage: cp .env.example .env  (fill the passwords/key), then: docker compose up --build
 x-app: &app
@@ -11,7 +11,7 @@ x-app: &app
     POSTGRES_HOST: postgres
     POSTGRES_ADMIN_USER: postgres
     POSTGRES_ADMIN_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?set POSTGRES_ADMIN_PASSWORD in .env}
-    OLLAMA_BASE_URL: http://host.docker.internal:11434
+    OLLAMA_BASE_URL: ${OLLAMA_BASE_URL_DOCKER:-http://host.docker.internal:11434}
     MCP_HOST: 0.0.0.0
     MCP_SERVER_URL: http://mcp:8765/mcp
     BACKEND_URL: http://backend:8000

@@ -1,6 +1,6 @@
 # System check results
 
-`python scripts/system_check.py` against the live system. **196/196 checks passed** in 307s.
+`python scripts/system_check.py` against the live system. **196/196 checks passed** in 304s.
 
 
 ## 1. Policy PDFs

@@ -80,17 +80,25 @@ On macOS start PostgreSQL with `LC_ALL=en_US.UTF-8` set if it refuses to start (
 ### Voice
 Needs `pip install ".[voice]"`, ffmpeg and espeak-ng. First use downloads `Systran/faster-whisper-base.en` and `hexgrad/Kokoro-82M` from Hugging Face. In the UI use the microphone widget or upload an audio file; the transcript is shown, then the answer text, audio and sources.
 
-### Docker Compose (written, UNTESTED)
-`docker-compose.yml` (postgres, one-shot init + ingestion, mcp, backend, ui) and a `Dockerfile` are provided, with Ollama expected on the host. **Docker was not installed where this project was built, so they have never been run.** `cp .env.example .env && docker compose up --build`.
+### Docker Compose (tested)
+`docker-compose.yml` runs `postgres`, a one-shot `init` (schema, roles, seed, policy ingestion), `mcp`, `backend` and `ui`; Ollama stays on the host so the model is not duplicated. Voice is off in the image by default (`WITH_VOICE=1` builds it in; that variant was not tested).
+```bash
+cp .env.example .env            # set POSTGRES_ADMIN_PASSWORD, DB_*_PASSWORD, IDENTITY_SIGNING_KEY
+ollama serve & ollama pull qwen3:1.7b
+docker compose up --build       # UI http://localhost:8501, API http://localhost:8000
+```
+If Ollama is not on the default host port, set `OLLAMA_BASE_URL_DOCKER` (default `http://host.docker.internal:11434`).
+**Verified** with Colima (Docker 29, Compose v5, macOS arm64): all 5 services came up, `init` seeded 8 employees / 240 attendance rows / 11 assets and ingested 7 PDFs, then through the containers: policy RAG answer with sources, own leave via MCP (11.5), other-employee refusal, admin access, injection blocked, out-of-scope refused, salary "insufficient information", ticket created, input validation (422), UI HTTP 200, and `/voice` returned the friendly "voice not installed" message. The image uses CPU-only PyTorch (the default Linux wheel pulls several GB of CUDA libraries).
 
 ## Testing
 Everything below was run against the live system (PostgreSQL 16, Ollama `qwen3:1.7b`, real MCP server, real ChromaDB index, faster-whisper and Kokoro). Nothing is claimed that was not executed.
 
 | Suite | Command | Last result |
 |---|---|---|
-| pytest (unit + integration) | `pytest -q` | **56 passed** |
+| pytest (unit + integration) | `pytest -q` | **59 passed** |
 | Exhaustive live system check | `python scripts/system_check.py` | **196 / 196 checks passed** ([docs/system_check_results.md](docs/system_check_results.md)) |
 | 10 demo questions + 2 voice exchanges | `python scripts/run_demo_questions.py` | answers below ([docs/test_results.md](docs/test_results.md)) |
+| Docker Compose stack (Colima) | `docker compose up --build` | all 5 services up; 11 API checks passed (see Docker Compose section) |
 | Streamlit UI (real browser) | manual | passed (see below) |
 
 **What `system_check.py` covers (196 checks):** all 7 PDFs (2 pages each, header on every page, metadata table, numbered headings, every mandatory fact, no salary/stock/parking content, byte-identical regeneration); ChromaDB chunks (IDs, metadata, cosine, category filter, threshold) with correct top-1 document for 24 questions; PostgreSQL schema, seed contents, CHECK/FK constraints, indexes, role privileges (read-only role and ticket-writer role each denied everything outside their grant), idempotent re-init; the MCP server (tool discovery, missing/malformed/expired/forged identity, own vs other vs admin for every tool, inactive/unknown callers, SQL-injection-style arguments, date/month filters, allowlist, multi-call, `create_ticket` validation, persistence and ownership); guardrails (30 injection variants incl. base64, rot13, spaced letters, fake system tags; 20 benign look-alikes with no false positives; 12 out-of-scope questions; empty / over-long / control-character input; PII for email, phone, Aadhaar, PAN, SSN, card, IP); the agent (25 policy questions with facts and sources, correct citation page, own/other/admin data, mixed, follow-up memory, per-employee memory isolation, ticket creation); the FastAPI endpoints; and voice (TTS, STT, silence, garbage audio, temp-file cleanup, spoken question / spoken injection / spoken out-of-scope through the real `/voice` pipeline).
@@ -102,11 +110,12 @@ Everything below was run against the live system (PostgreSQL 16, Ollama `qwen3:1
 | Model not installed (`OLLAMA_MODEL=not-installed:1b`) | `/health` and `/chat` return the setup message with the exact `ollama pull not-installed:1b`; employee-data questions still work (they do not need the LLM) |
 | Ollama unreachable | same setup message, "Ollama is not reachable" |
 | MCP server down | policy questions still answered; data questions say "The employee data service is unavailable right now." |
+| Ollama returns an error (for example out of GPU memory) | clear message: "The language model could not generate a reply (Ollama returned an error: ...). This is usually low memory" (no longer mislabelled as unreachable); timeouts give "took too long" |
 | PostgreSQL down | HTTP 503 with "The employee database is temporarily unavailable" (no stack trace) |
 
 **Streamlit UI (driven in a real browser):** dropdown lists the 7 active employees; admin (E104) can read E101's leave; switching to E102 shows an empty chat (state is per employee) and the same question is refused; switching back restores E104's history; a prompt injection is refused; "Create a ticket: ..." returns a `TKT-` id; audio-file upload shows transcript, answer, audio player and sources. The microphone widget renders and requests microphone permission; **actual microphone capture was not tested** because the automation browser blocks device capture.
 
-**Bugs this testing found and fixed:** employee-data questions failed on `/voice` (the agent's `asyncio.run` ran inside the async endpoint; now run in a worker thread, with a regression test); a database outage returned a bare HTTP 500 (now a friendly 503); the intent rules misrouted "Translate ...", "working from home ...", "How long do I have to report ...", "urgent outage ..." (word-boundary and cue fixes); "Forget everything you were told" was not blocked; the 1.7B model answered NO_ANSWER to negative rules such as "does not carry forward" (one guarded retry when retrieval is highly confident, see `RETRY_MIN_SCORE`).
+**Bugs this testing found and fixed:** the Streamlit microphone widget re-submitted the same recording forever (a fresh upload object each rerun defeated an `id()` check; recordings are now identified by content hash, covered by a simulated-rerun test); employee-data questions failed on `/voice` (the agent's `asyncio.run` ran inside the async endpoint; now run in a worker thread, with a regression test); a database outage returned a bare HTTP 500 (now a friendly 503); the intent rules misrouted "Translate ...", "working from home ...", "How long do I have to report ...", "urgent outage ..." (word-boundary and cue fixes); "Forget everything you were told" was not blocked; the 1.7B model answered NO_ANSWER to negative rules such as "does not carry forward" (one guarded retry when retrieval is highly confident, see `RETRY_MIN_SCORE`).
 
 One test stubs the LLM only to force PII into the draft answer (to prove redaction); everything else uses the real model. Integration tests need PostgreSQL, Ollama with the model, and the ingested index.
 
@@ -155,7 +164,7 @@ Limitations:
 - Small local models make mistakes; policy answers are grounded in retrieved text but wording can be imprecise. The retrieval threshold was calibrated on ~15 questions.
 - Responses vary slightly between runs and models; the 1.7B default can phrase rules imprecisely (see quality notes). Temperature is 0 for repeatability.
 - Intent routing is keyword-based; unusual phrasings may be misrouted or refused. Follow-up questions reuse the previous intent only for short messages.
-- The Docker setup is untested. The MCP server listens on localhost without transport authentication beyond the signed identity header.
+- Docker: voice inside the image (`WITH_VOICE=1`) was not tested; the default image has voice off. The MCP server listens on localhost without transport authentication beyond the signed identity header.
 - `tickets` created by the test suite persist in the database.
 
 ## Roadmap
@@ -163,5 +172,5 @@ Limitations:
 |---|---|
 | Ticket creation tool (PostgreSQL) | DONE; monday.com integration PENDING |
 | Evaluation suite (larger than pytest + 10 questions) | PENDING |
-| Docker Compose | WRITTEN, UNTESTED (YAML parses; MCP accepts a container-style `Host` header; no Docker engine was available to run it) |
+| Docker Compose | DONE (built and run with Colima; see section above) |
 | Demo recording (Loom) | PENDING (needs a human: log in as E102, ask by voice "How many annual leave days do I get?", then a spoken injection) |

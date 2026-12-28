@@ -1,10 +1,11 @@
-# UNTESTED in the authoring environment (Docker was not installed). See README "Docker Compose".
 FROM python:3.12-slim
 ARG WITH_VOICE=0
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg espeak-ng libpq5 && rm -rf /var/lib/apt/lists/*
 WORKDIR /srv/nexus
 COPY requirements.txt pyproject.toml ./
-RUN pip install --no-cache-dir --retries 10 --default-timeout 60 -r requirements.txt && python -m spacy download en_core_web_sm
+# CPU-only torch first: the default Linux wheel drags in several GB of CUDA libraries the container never uses
+RUN pip install --no-cache-dir --retries 20 --default-timeout 300 torch --index-url https://download.pytorch.org/whl/cpu
+RUN pip install --no-cache-dir --retries 20 --default-timeout 300 -r requirements.txt && python -m spacy download en_core_web_sm
 COPY app ./app
 COPY scripts ./scripts
 COPY frontend ./frontend
